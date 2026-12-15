@@ -318,24 +318,23 @@ export default {
         return;
       }
 
-      const searchResultItems = [];
+      const needle = filter.toLowerCase();
+      const searchResultGroups = [];
       for (const group of this.config.services) {
-        if (group.items !== null) {
-          for (const item of group.items) {
-            if (this.matchesFilter(item)) {
-              searchResultItems.push(item);
-            }
-          }
+        const matchesGroupName =
+          group.name && group.name.toLowerCase().includes(needle);
+        const matchingItems = (group.items ?? []).filter(
+          (item) => matchesGroupName || this.matchesFilter(item),
+        );
+        if (matchingItems.length > 0) {
+          searchResultGroups.push({ ...group, items: matchingItems });
         }
       }
 
-      this.services = [
-        {
-          name: filter,
-          icon: "fas fa-search",
-          items: searchResultItems,
-        },
-      ];
+      this.services =
+        searchResultGroups.length > 0
+          ? searchResultGroups
+          : [{ name: filter, icon: "fas fa-search", items: [] }];
     },
     handleErrors: function (title, content) {
       return {

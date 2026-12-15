@@ -302,3 +302,57 @@ describe("connectivityCheck", () => {
     expect(checker.props("updateIntervalMs")).toBe(30000);
   });
 });
+
+describe("filterServices", () => {
+  const services = [
+    {
+      name: "Apps",
+      items: [{ name: "Jira" }, { name: "Wiki" }],
+    },
+    {
+      name: "Ops",
+      items: [{ name: "Jira" }, { name: "Grafana" }],
+    },
+  ];
+
+  const mountWithServices = async () => {
+    serve({ [ROOT]: { body: "title: Home\n" } });
+    const app = await mountApp();
+    app.vm.config = { ...app.vm.config, services };
+    app.vm.services = services;
+    return app;
+  };
+
+  it("keeps item matches under their original group names", async () => {
+    const app = await mountWithServices();
+
+    app.vm.filterServices("jira");
+
+    expect(app.vm.services.map((group) => group.name)).toEqual(["Apps", "Ops"]);
+    expect(
+      app.vm.services.map((group) => group.items.map((item) => item.name)),
+    ).toEqual([["Jira"], ["Jira"]]);
+  });
+
+  it("matches a group name and shows all of its services", async () => {
+    const app = await mountWithServices();
+
+    app.vm.filterServices("ops");
+
+    expect(app.vm.services).toHaveLength(1);
+    expect(app.vm.services[0].name).toBe("Ops");
+    expect(app.vm.services[0].items.map((item) => item.name)).toEqual([
+      "Jira",
+      "Grafana",
+    ]);
+  });
+
+  it("restores every group when the filter is cleared", async () => {
+    const app = await mountWithServices();
+    app.vm.filterServices("jira");
+
+    app.vm.filterServices();
+
+    expect(app.vm.services).toEqual(services);
+  });
+});
