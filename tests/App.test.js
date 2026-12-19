@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
+import { stringify } from "yaml";
 import App from "@/App.vue";
 import ServiceGroup from "@/components/ServiceGroup.vue";
+import GroupHeader from "@/components/GroupHeader.vue";
 
 const ROOT = "assets/config.yml";
 const REMOTE = "https://config.example/homer.yml";
@@ -313,14 +315,15 @@ describe("filterServices", () => {
       name: "Ops",
       items: [{ name: "Jira" }, { name: "Grafana" }],
     },
+    {
+      name: 2024,
+      items: [{ name: "Calendar" }],
+    },
   ];
 
-  const mountWithServices = async () => {
-    serve({ [ROOT]: { body: "title: Home\n" } });
-    const app = await mountApp();
-    app.vm.config = { ...app.vm.config, services };
-    app.vm.services = services;
-    return app;
+  const mountWithServices = () => {
+    serve({ [ROOT]: { body: stringify({ title: "Home", services }) } });
+    return mountApp();
   };
 
   it("keeps item matches under their original group names", async () => {
@@ -347,6 +350,37 @@ describe("filterServices", () => {
     ]);
   });
 
+  it("matches names that YAML reads as numbers", async () => {
+    const app = await mountWithServices();
+
+    app.vm.filterServices("2024");
+
+    expect(app.vm.services.map((group) => group.name)).toEqual([2024]);
+  });
+
+  it("searches a page without services", async () => {
+    serve({ [ROOT]: { body: "title: Home\nservices:\n" } });
+    const app = await mountApp();
+
+    app.vm.filterServices("jira");
+
+    expect(app.vm.services).toEqual([]);
+  });
+
+  it("heads the results with the search, with or without matches", async () => {
+    const app = await mountWithServices();
+    const heading = () => app.findComponent(GroupHeader).props("group");
+
+    app.vm.filterServices("jira");
+    await flushPromises();
+    expect(heading()).toEqual({ name: "jira", icon: "fas fa-search" });
+
+    app.vm.filterServices("zzz");
+    await flushPromises();
+    expect(heading()).toEqual({ name: "zzz", icon: "fas fa-search" });
+    expect(app.vm.services).toEqual([]);
+  });
+
   it("restores every group when the filter is cleared", async () => {
     const app = await mountWithServices();
     app.vm.filterServices("jira");
@@ -354,5 +388,14 @@ describe("filterServices", () => {
     app.vm.filterServices();
 
     expect(app.vm.services).toEqual(services);
+  });
+
+  it("keeps searching when the dashboard is built again", async () => {
+    const app = await mountWithServices();
+    app.vm.filterServices("jira");
+
+    await app.vm.buildDashboard();
+
+    expect(app.vm.services.map((group) => group.name)).toEqual(["Apps", "Ops"]);
   });
 });
